@@ -113,5 +113,32 @@
     "path": "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
     "size": 20970379616,
     "sha256": "9255f52b6677845ad238f20dfaafa94727053694127ab7f255c048f0f9365779"
+  },
+  {
+    "key": "draft_pi",
+    "repo": "Lakonik/pi-H3",
+    "revision": "4a864589b0fac3d14768f932c930c4dcf1a17b56",
+    "remote": "pi_h3_2step_dwd_adapter_int8_convrot.safetensors",
+    "path": "draft/loras/pi_h3_2step_dwd_adapter_int8_convrot.safetensors",
+    "size": 2192176240,
+    "sha256": "ef98527409eee4eaec8183265f4ee22d265680524237fae7149dbc203e11e739"
+  },
+  {
+    "key": "draft_encoder",
+    "repo": "Comfy-Org/Qwen3.5",
+    "revision": "a3f61d217d07c6936174625ce5d06e6079e9393e",
+    "remote": "text_encoders/qwen3.5_2b_bf16.safetensors",
+    "path": "draft/text_encoders/qwen3.5_2b_bf16.safetensors",
+    "size": 4548221488,
+    "sha256": "aa33250c4fc64891ddfaba3a314fd9542ea371843c387178b425fbcc5ed680b1"
+  },
+  {
+    "key": "draft_key",
+    "repo": "Alissonerdx/TE-PK-Minimax-H3",
+    "revision": "5b173e39e8442093d2b01c338b6df319f3cec826",
+    "remote": "qwen3.5/minimax_h3_32b_pk_ridge_qwen3.5_2b.safetensors",
+    "path": "draft/clip_projections/minimax_h3_32b_pk_ridge_qwen3.5_2b.safetensors",
+    "size": 41972740,
+    "sha256": "3bf309ffa40ed10fd173fe066fa1db087e2477fef92211433f22b3595c77ff97"
   }
 ]

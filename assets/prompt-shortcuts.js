@@ -1,6 +1,7 @@
 element.addEventListener("click", (event) => {
     const button = event.target.closest("button[data-ref]");
-    const prompt = document.querySelector("#scene-and-sound textarea");
+    const target = button?.closest("[data-prompt-target]")?.dataset.promptTarget;
+    const prompt = target && document.getElementById(target)?.querySelector("textarea");
     if (!button || !prompt) return;
 
     const start = prompt.selectionStart;

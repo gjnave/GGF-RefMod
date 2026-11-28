@@ -6,6 +6,7 @@ from collections import deque, defaultdict
 from pathlib import Path
 from config import APP,JOBS,OUTPUTS,LIBRARY,initialize,read_settings
 import generation_eta
+import persistent_worker
 
 initialize()
 LOCK=threading.RLock()
@@ -50,9 +51,12 @@ def start(token,request,controls=None):
         if SHUTTING_DOWN:raise ValueError('The app is shutting down.')
         saved=load_workspace(token)
         generation=request['kind']=='generate'
-        if generation:
+        if generation or request['kind']=='first_frame':
             import pika_profile
             pika_profile.preflight(request)
+        if generation:
+            import turbo_draft
+            turbo_draft.validate(request)
         if ACTIVE and not generation: raise ValueError('An app job is already running. Wait for it to finish or stop it.')
         jobid=datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:8]
         folder=JOBS/jobid;folder.mkdir()
@@ -71,7 +75,10 @@ def start(token,request,controls=None):
         write_json(folder/'request.json',request)
         if generation:
             saved.pop('reused_generation',None)
-        saved.update(job=jobid,controls=controls or saved.get('controls',{}))
+        if request['kind']=='first_frame':
+            saved['first_frame_job']=jobid
+        else:
+            saved.update(job=jobid,controls=controls or saved.get('controls',{}))
         save_workspace(token,saved)
         _write(state)
         if generation:GENERATIONS[token].append(state)
@@ -330,7 +337,10 @@ def cancel_waiting(token,jobid):
 def _run(state,request):
     global ACTIVE
     folder=Path(state['job_dir']);kind=request['kind'];answer=None
-    if kind in ('download','verify','link'):
+    model_operation = kind in ('download','verify','link')
+    process = None
+    worker_ready = False
+    if model_operation:
         args=[sys.executable,'-u',str(APP/'download_models.py'),'--job-dir',str(folder)]
         if kind=='link':
             flag='--link-grizzly' if request.get('family')=='grizzly' else '--link-folder'
@@ -340,19 +350,28 @@ def _run(state,request):
             args+=['--keys',*request['keys']]
             if request.get('verify_hybrid'):
                 args+=['--verify-hybrid',request['verify_hybrid']]
-    else:args=[sys.executable,'-u',str(APP/'core_worker.py'),request.get('worker_request_path',str(folder/'request.json'))]
+    else:
+        args=[sys.executable,'-u',str(APP/'core_worker.py'),
+              request.get('worker_request_path',str(folder/'request.json')),'--watch-app']
     flags=getattr(subprocess,'CREATE_NO_WINDOW',0)
     try:
-        with (folder/'worker.log').open('w',encoding='utf-8') as log:
+        with (folder/'worker.log').open('a',encoding='utf-8') as log:
             with LOCK:
                 if state.get('cancelled'):raise RuntimeError('Stopped by user.')
-                process=subprocess.Popen(args,cwd=APP,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',bufsize=1,creationflags=flags)
+                if model_operation:
+                    persistent_worker.close()
+                    process=subprocess.Popen(args,cwd=APP,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,
+                                             encoding='utf-8',errors='replace',bufsize=1,creationflags=flags)
+                else:
+                    process,reused=persistent_worker.acquire(request)
+                    state['worker_reused']=reused
+                    state['worker_pid']=process.pid
                 PROCESSES[state['id']]=process
             for line in process.stdout:
                 log.write(line);log.flush()
                 try:event=json.loads(line)
                 except (ValueError,TypeError):
-                    if kind in ('download','verify','link') and line.strip():
+                    if model_operation and line.strip():
                         with LOCK:
                             state['stage']=line.strip()[:240]
                             state.pop('transfer',None)
@@ -383,7 +402,10 @@ def _run(state,request):
                                 state.setdefault('clip_records',{})[Path(event['file']).name]=event['record']
                             _write(state)
                     elif event.get('event')=='result':answer=event
-            code=process.wait()
+                    elif event.get('event')=='ready' and not model_operation:
+                        worker_ready=True
+                        break
+            code=0 if worker_ready else process.wait()
         with LOCK:
             if state.get('cancelled'):
                 interrupted=kind=='generate' and state.get('cancel_reason')=='shutdown'
@@ -391,7 +413,7 @@ def _run(state,request):
                              stage='Generation will restart when the app opens.' if interrupted else 'Stopped. Saved files and partial downloads remain.')
             elif code or (answer and not answer.get('ok')):
                 state.update(status='error',stage=(answer or {}).get('error',f'Worker exited with code {code}. See the job log.'))
-            elif kind in ('download','verify','link'):
+            elif model_operation:
                 message=(answer or {}).get('details') or 'Model operation complete. Refresh model status.'
                 state.update(status='complete',stage=message,result={'details':message})
             elif answer:
@@ -404,6 +426,11 @@ def _run(state,request):
             state.update(status=status,stage=str(e))
     finally:
         with LOCK:
+            if not model_operation and (not worker_ready or state.get('cancelled') or not answer or not answer.get('ok')):
+                try:
+                    persistent_worker.close()
+                except Exception as cleanup_error:
+                    state.update(status='error',stage=f'Worker cleanup failed: {cleanup_error}')
             state.pop('transfer',None)
             state['finished']=time.time();_write(state)
             PROCESSES.pop(state['id'],None)
@@ -461,8 +488,10 @@ def generation_estimate(token):
         return state,estimate
 
 def release():
-    if is_busy():raise ValueError('Stop or finish the active job first.')
-    return 'GPU memory is released after every job. The interface remains open.'
+    with LOCK:
+        if is_busy() or PENDING:raise ValueError('Stop or finish active and queued jobs first.')
+        persistent_worker.close()
+    return 'Loaded models and LoRAs released from RAM and GPU memory. The next job will load them again.'
 
 def shutdown_workers():
     global SHUTTING_DOWN
@@ -471,4 +500,7 @@ def shutdown_workers():
         if ACTIVE:
             try:stop(ACTIVE['token'],reason='shutdown')
             except Exception:pass
+        # The active reader cleans up its pipes; idle workers have no reader.
+        if not ACTIVE:
+            persistent_worker.close()
 atexit.register(shutdown_workers)

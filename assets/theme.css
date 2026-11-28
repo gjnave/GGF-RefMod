@@ -237,7 +237,7 @@ body, .gradio-container {
 }
 @media (max-width: 900px) { .ggf-hero { grid-template-columns: minmax(0, 1fr) 110px; } .ggf-hero-slogan { grid-column: 1 / -1; grid-row: 2; } .ggf-hero-logo { width: 110px; height: 110px; } }
 @media (max-width: 680px) { .app-shell { padding: 10px 6px 24px; } .ggf-hero { padding: 18px; gap: 12px; } .ggf-hero-logo { width: 80px; height: 80px; } }
-#prompt-shortcuts button[data-ref] {
+.ref-prompt-shortcuts button[data-ref] {
     max-width: 100%;
     white-space: normal;
     overflow-wrap: anywhere;
@@ -248,7 +248,7 @@ body, .gradio-container {
     padding: 4px 7px;
     cursor: pointer;
 }
-#prompt-shortcuts button[data-ref]:focus-visible { outline: 2px solid #ffda83; }
+.ref-prompt-shortcuts button[data-ref]:focus-visible { outline: 2px solid #ffda83; }
 #refmod-manager .token {max-width:100%;min-width:0;}
 #refmod-manager .token>span {white-space:normal;overflow-wrap:anywhere;min-width:0;}
 #refmod-manager-intro,#refmod-manager-status,#refmod-manager-intro .prose,#refmod-manager-status .prose {background:#111c2f!important;color:#e8eef9!important;}
@@ -308,7 +308,9 @@ body, .gradio-container {
     #generation-layout {flex-direction:column!important;}
     #generation-inputs,#generation-output {width:100%!important;flex-basis:auto!important;}
 }
-#clip-player .clip-tools select,#clip-player .delete-current,#clip-player .favorite-current {padding:4px 8px;border:1px solid #51627c;border-radius:5px;color:#e8eef9;background:#152137;}
+#clip-player .clip-tools select,#clip-player .delete-current,#clip-player .favorite-current,#clip-player .capture-frame {padding:4px 8px;border:1px solid #51627c;border-radius:5px;color:#e8eef9;background:#152137;}
+#clip-player .capture-frame:disabled {opacity:.55;cursor:default;}
+#clip-player .capture-frame:focus-visible {outline:2px solid #ffda83;}
 #generation-queue ul {list-style:none;margin:0;padding:0;}
 #generation-queue {max-height:24rem;overflow:auto;background:#fff!important;color:#000!important;padding:10px;border-radius:6px;}
 #queue-box {padding:12px;border:1px solid #51627c;background:#111c2f;border-radius:8px;}

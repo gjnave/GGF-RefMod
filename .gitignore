@@ -34,3 +34,9 @@
 *.bat
 
 !/facefix.py
+!/refpacks.py
+!/performance_audio.py
+!/persistent_worker.py
+!/reference_library.py
+!/turbo_draft.py
+!/worker_recovery.py

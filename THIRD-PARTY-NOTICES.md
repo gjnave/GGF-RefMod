@@ -15,3 +15,5 @@ INSTALL.bat retrieves the official [aria2 1.37.0 Windows x64 release](https://gi
 Get Going Fast branding and the supplied about/disclaimer assets belong to their respective owner. They do not alter the upstream code or model licenses.
 
 FaceFix includes the YuNet March 2023 face detector from OpenCV Zoo (commit 48b10fa505aeb51fbd127fc60a5c660040e823b7), used under its MIT license in assets/YuNet-LICENSE.txt. https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet
+
+RefPacks uses BExplains/ComfyUI-RefPacks (8864c326df2d238fcdcd4895e672ea21147b4f4e) and BExplains/ComfyUI-MiniMax-H3-RefPacks (a93dc6585a9928c45f206ae9029759b3fe9e7cc3). Both packages carry their MIT license in their vendor directory.

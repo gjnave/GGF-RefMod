@@ -43,6 +43,7 @@ def details(p):
           ('Output size',f"{p['width']} × {p['height']}"),('Clip render time',clock(p['elapsed'])),('Job run time',clock(p['job_time'])),
           ('Sampling',f"{cfg.PRESETS[preset][0]} · {r['steps']} steps"),('Batch',f"Clip {p['index']} of {r.get('batch',1)}")]
     if 'duration' in r.get('form',{}):rows.append(('Requested length',f"{r['form']['duration']:g} s"))
+    if r.get('refpacks'):rows.append(('RefPacks',', '.join(r['refpacks'])))
     if r.get('mods'):rows.append(('RefMods',', '.join(Path(path).name for path in r['mods'])))
     if r.get('loras'):rows.append(('LoRAs',', '.join(f"{Path(a['path']).name} ({a['strength']:g})" for a in r['loras'])))
     return ('<section class="project-sheet"><h3>Project details</h3><dl class="project-facts">'

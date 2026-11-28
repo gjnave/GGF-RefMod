@@ -22,13 +22,19 @@ def preserve_parts(partial, reason):
 
 
 def run(verify_only=False, keys=None, job=None):
+    import turbo_draft
+
     initialize()
-    entries=[m for m in MANIFEST if not keys or m['key'] in keys]
+    draft = keys and 'draft_pi' in keys
+    entries=[m for m in MANIFEST if m['key'] in keys] if keys else [
+        m for m in MANIFEST if m['key'] not in turbo_draft.MODEL_KEYS]
     for i,item in enumerate(entries,1):
         if model_transfer.stop_requested(job):
             raise InterruptedError('Model download stopped.')
         linked=model_file(item['key'])
         path=MODELS/item['path']
+        if draft and item['key']=='base':
+            linked=turbo_draft.base_path()
         print(f"[{i}/{len(entries)}] Verifying {item['path']}",flush=True)
         if linked != path and any(verified(linked,spec) for spec in matching_model_specs(linked,item)):
             print('Linked model SHA256 verified.',flush=True)
@@ -65,10 +71,12 @@ def run(verify_only=False, keys=None, job=None):
             receipt=(job or segmented.parent)/(segmented.name+f'.finished-{time.time_ns()}')
             shutil.move(str(segmented),str(receipt))
         links=model_links()
-        if item['key'] in links:
+        if item['key'] in links and not (draft and item['key']=='base'):
             links.pop(item['key'])
             (APP/'model-links.json').write_text(json.dumps(links,indent=2))
         print('Downloaded and SHA256 verified.',flush=True)
+    if draft:
+        turbo_draft.install_sources(verify_only, job)
     print('All selected model files verified.',flush=True)
 
 def link_existing(folder):

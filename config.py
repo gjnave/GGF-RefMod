@@ -9,7 +9,7 @@ OUTPUTS = APP / 'outputs'
 LIBRARY = MODELS / 'refmods'
 MANIFEST = json.loads((APP / 'models.lock.json').read_text())
 FILES = {x['key']: x for x in MANIFEST}
-VERSION = '0.13.0'
+VERSION = '0.16.0'
 DEFAULT_PRESET = 'pika_auto'
 
 # (UI label, managed adapter, fixed steps, first-pass sampler, video shift)
@@ -17,6 +17,7 @@ PRESETS = {
     'pika_auto': ('Pika Flex · automatic (default, 6 steps)', None, 6, 'lcm', 12.0),
     'turbo': ('Turbo (8 steps)', 'turbo', 8, 'res_multistep', 12.0),
     'fast': ('Fast Preview (4 steps)', 'fast_preview', 4, 'euler', 6.0),
+    'turbo_draft': ('Turbo Draft · pi-H3 + Plato (2 steps)', 'draft_pi', 2, 'euler', 12.0),
     'pika': ('Pika Flex · text / first-last (6 steps)', 'pika_fl2va', 6, 'lcm', 12.0),
     'pika_refs': ('Pika Flex · RefMods (6 steps)', 'pika_ref2va', 6, 'lcm', 12.0),
     'custom': ('Custom steps', None, None, 'res_multistep', 12.0),
@@ -30,7 +31,7 @@ def sampling_settings(preset, steps):
     if preset not in PRESETS:
         raise ValueError('Choose a generation preset.')
     _,adapter,fixed,sampler,shift=PRESETS[preset]
-    return adapter,fixed or numeric(steps,1,100,'Steps',True),sampler,shift
+    return adapter,fixed or numeric(steps,1,None,'Steps',True),sampler,shift
 
 def model_links():
     p=APP/'model-links.json'
@@ -70,14 +71,18 @@ def canvas(ratio, megapixels):
     ratios={'Landscape 16:9':16/9,'Portrait 9:16':9/16,'Square 1:1':1.0}
     if ratio not in ratios: raise ValueError('Choose an available aspect ratio.')
     mp=float(megapixels)
-    if not math.isfinite(mp) or not .1 <= mp <= 4: raise ValueError('Canvas must be between 0.1 and 4 megapixels.')
+    if not math.isfinite(mp) or mp <= 0: raise ValueError('Canvas megapixels must be positive.')
     r=ratios[ratio]
     return max(32,round(math.sqrt(mp*1e6*r)/32)*32),max(32,round(math.sqrt(mp*1e6/r)/32)*32)
 
 def numeric(value, low, high, label, integer=False):
     v=float(value)
-    if not math.isfinite(v) or not low <= v <= high or (integer and v != int(v)):
-        raise ValueError(f'{label} must be {low}–{high}.')
+    if not math.isfinite(v) or (integer and not v.is_integer()):
+        raise ValueError(f'{label} must be a finite ' + ('whole number.' if integer else 'number.'))
+    if low is not None and v < low:
+        raise ValueError(f'{label} must be at least {low}.')
+    if high is not None and v > high:
+        raise ValueError(f'{label} must be at most {high}.')
     return int(v) if integer else v
 
 def seed_input(value):

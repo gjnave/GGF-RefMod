@@ -38,9 +38,10 @@ if __name__=='__main__':
     if (APP/'runtime/active-python.txt').is_file() and os.path.normcase(str(target.resolve()))!=os.path.normcase(str(Path(sys.executable).resolve())):
         os.execv(str(target),[str(target),str(APP/'app.py'),*sys.argv[1:]])
     p=argparse.ArgumentParser();p.add_argument('--self-check',action='store_true');p.add_argument('--no-browser',action='store_true')
+    p.add_argument('--online',action='store_true',help='Start a temporary public phone link')
     a=p.parse_args()
     if a.self_check:self_check()
     else:
         instance=single_instance()
         from ui import launch
-        launch(not a.no_browser)
+        launch(not a.no_browser, online=a.online)

@@ -21,7 +21,7 @@ def catalog():
              if p.resolve() not in managed}
     for name in linked_files():
         p = Path(name)
-        if p.is_file() and str(p) not in files and p.resolve() not in managed:
+        if p.is_file() and str(p) not in files:
             files[str(p)] = str(p)
     return files
 
@@ -49,8 +49,6 @@ def link(location):
     path = Path(location.strip().strip('"')).resolve()
     if not path.is_file() or path.suffix.lower() != '.safetensors':
         raise ValueError('Choose a MiniMax H3 LoRA .safetensors file.')
-    if path in managed_files():
-        raise ValueError('This adapter is already managed by a generation preset or the upscale control.')
     check_adapter(path)
     files = linked_files()
     if str(path) not in files:
@@ -75,7 +73,7 @@ def selection(slots):
         seen.add(name)
         check_adapter(Path(name))
         stat = Path(name).stat()
-        entries.append(dict(path=name, strength=cfg.numeric(strength,-2,2,'LoRA strength'),
+        entries.append(dict(path=name, strength=cfg.numeric(strength,None,None,'LoRA strength'),
                             size=stat.st_size,mtime=stat.st_mtime_ns))
     return entries
 
