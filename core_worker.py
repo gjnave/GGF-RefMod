@@ -7,7 +7,7 @@ import contextlib, json, os, sys, threading, time, traceback, uuid
 import video_profile
 import video_loras
 import pika_profile
-from config import saved_preset, sampling_settings, PRESETS
+from config import saved_preset, sampling_settings, PRESETS, FUSION_PRESETS, reference_checkpoint
 from fractions import Fraction
 from pathlib import Path
 from config import APP, MODELS, LIBRARY, FILES, model_file, model_name, require_models, initialize
@@ -196,7 +196,7 @@ def generation_models(request, engine, preset, base_key, adapter, video_shift, h
     adapters=request.get('loras',[])
     base=video_loras.apply(base,adapters,lambda message:emit('stage',message=message)) if adapters else base
     model=base
-    if adapter=='fast_preview':
+    if adapter=='fast_preview' or preset in FUSION_PRESETS:
         path=model_file(adapter)
         stat=path.stat()
         model=video_loras.apply(base,[dict(path=str(path),size=stat.st_size,mtime=stat.st_mtime_ns,strength=1)],lambda msg:emit('stage',message=msg))
@@ -235,7 +235,7 @@ def refine_latents(request, engine, base, positive, latent, noise, first, last, 
         positive=node_helpers.conditioning_set_values(positive,{'minimax_keyframes':[]})
         for image,index in ((first,0),(last,request.get('output_frames',request['frames'])-1)):
             if image is not None:
-                if index==0 and preset!='pika_refs':
+                if index==0 and not reference_checkpoint(preset):
                     image=h3._resize(image[:1],request['up_width'],request['up_height'],'disabled')
                 positive=h3.MiniMaxH3AddGuide.execute(positive,latent,index,vae=vae,image=image)[0]
     v,a=latent['samples'].unbind()
@@ -271,7 +271,7 @@ def prepare_conditioning(request, engine, model, clip, vae, audio_vae, mods, fir
     if request.get('refpacks'):
         import refpacks
         model,positive,_,latent,pack_report=refpacks.condition(request['refpacks'],model,clip,vae,request)
-    if preset=='pika_refs' or pack_report or request.get('audio'):
+    if reference_checkpoint(preset) or pack_report or request.get('audio'):
         if not pack_report:
             positive,latent=h3.MiniMaxH3ReferenceToVideo.execute(clip,request['prompt'],request['width'],request['height'],request['frames'],vae=vae,audio_vae=audio_vae)
         for image,index in ((first,0),(last,request.get('output_frames',request['frames'])-1)):
@@ -318,7 +318,7 @@ def generate(request,engine):
     base_key=pika_profile.model_key(preset)
     require_models(([] if hybrid else [base_key])+['encoder','video_vae','audio_vae']+([adapter] if adapter else [])+(['upscaler','dmd','refiner'] if request['upscale'] else []))
     mods=load_mods(request['mods'],request['strengths'])
-    if preset=='pika_refs':
+    if reference_checkpoint(preset):
         pika_profile.validate_references(mods)
     # The inference lock is held here, including after waiting for an orphaned worker.
     if request['kind']!='first_frame':
@@ -373,11 +373,16 @@ def generate(request,engine):
         metadata={'prompt':request['prompt'],'seed':str(request['seed']),'preset':PRESETS[preset][0]}
         if pika_profile.enabled(preset):
             metadata.update(pika_adapter=model_name(adapter),sampler='lcm',sigmas=json.dumps(pika_profile.SIGMAS))
+        if preset in FUSION_PRESETS:
+            metadata.update(adapter=model_name(adapter),sampler=sampler_name,steps=str(steps))
         if adapters:
             metadata['loras']=json.dumps([(Path(a['path']).name,a['strength']) for a in adapters])
         output.save_to(target,metadata=metadata)
     record=dict(model=profile['active'],checkpoint=checkpoint.name,checkpoint_bytes=checkpoint.stat().st_size,seed=str(request['seed']),
                 frames=int(images.shape[0]),width=int(images.shape[2]),height=int(images.shape[1]),fps=24,sampling_frames=request['frames'],reference_kinds=reference_kinds)
+    if preset in FUSION_PRESETS:
+        record.update(adapter=model_name(adapter),sampler=sampler_name,steps=steps,
+                      torch_peak_reserved_mib=round(torch.cuda.max_memory_reserved()/1024**2))
     if request.get('audio'):
         record['audio_driven']=True
     if pika_profile.enabled(preset):

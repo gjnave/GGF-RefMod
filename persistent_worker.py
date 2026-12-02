@@ -18,7 +18,7 @@ def signature(request):
         active = [p for p,s in zip(request.get('mods',[]),request.get('strengths',[])) if s > 0]
         preset = pika_profile.resolve(preset, active)
     files = []
-    paths = [cfg.model_file(k) for k in cfg.FILES]
+    paths = [cfg.model_file(k) for k in cfg.FILES if k not in cfg.FUSION_PRESETS or k == preset]
     paths += [Path(a['path']) for a in request.get('loras',[])]
     profile = request.get('video_profile',{})
     if profile.get('path'):

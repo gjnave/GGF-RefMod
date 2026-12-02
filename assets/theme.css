@@ -343,3 +343,8 @@ body, .gradio-container {
 .generation-progress progress::-webkit-progress-bar {background:#25344a;border-radius:7px;}
 .generation-progress progress::-webkit-progress-value {background:#f5b942;border-radius:7px;}
 .generation-progress progress::-moz-progress-bar {background:#f5b942;border-radius:7px;}
+
+#generation-presets .preset-category {flex:0 0 100%;font-weight:650;color:#b7c8da;margin:5px 0 0}
+#generation-presets .preset-note {display:block;font-size:.8rem;color:#aabbcf}
+
+.gradio-container:not(:has(#generation-presets input[value="custom"]:checked)) #generation-step-count {display:none!important}

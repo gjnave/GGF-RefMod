@@ -9,7 +9,7 @@ OUTPUTS = APP / 'outputs'
 LIBRARY = MODELS / 'refmods'
 MANIFEST = json.loads((APP / 'models.lock.json').read_text())
 FILES = {x['key']: x for x in MANIFEST}
-VERSION = '0.16.0'
+VERSION = '0.17.0'
 DEFAULT_PRESET = 'pika_auto'
 
 # (UI label, managed adapter, fixed steps, first-pass sampler, video shift)
@@ -22,6 +22,17 @@ PRESETS = {
     'pika_refs': ('Pika Flex · RefMods (6 steps)', 'pika_ref2va', 6, 'lcm', 12.0),
     'custom': ('Custom steps', None, None, 'res_multistep', 12.0),
 }
+FUSION_PRESETS = {
+    f'fusion_{steps}_{variant}': (
+        f'Turbo Fusion {steps}-step {label}', f'fusion_{steps}_{variant}', steps, 'euler', 12.0)
+    for steps in (4, 8)
+    for variant, label in (('full', 'Full'), ('lite', 'Lite r32'))
+}
+PRESETS.update(FUSION_PRESETS)
+
+def reference_checkpoint(preset):
+    return preset == 'pika_refs' or preset in FUSION_PRESETS
+
 FAST_DOWNLOAD = 'Fast Preview adapter only (1.96 GB)'
 
 def saved_preset(data):
@@ -122,6 +133,9 @@ def model_status():
     return rows
 
 def require_models(keys):
+    for key in keys:
+        if key in FUSION_PRESETS and not matching_model_specs(model_file(key), FILES[key]):
+            raise ValueError(f'Open Admin and add {PRESETS[key][0]} before generating.')
     if 'fast_preview' in keys:
         path=model_file('fast_preview')
         if not path.is_file() or path.stat().st_size != FILES['fast_preview']['size']:

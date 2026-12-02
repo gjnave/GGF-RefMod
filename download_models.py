@@ -27,7 +27,7 @@ def run(verify_only=False, keys=None, job=None):
     initialize()
     draft = keys and 'draft_pi' in keys
     entries=[m for m in MANIFEST if m['key'] in keys] if keys else [
-        m for m in MANIFEST if m['key'] not in turbo_draft.MODEL_KEYS]
+        m for m in MANIFEST if m['key'] not in turbo_draft.MODEL_KEYS and not m.get('optional')]
     for i,item in enumerate(entries,1):
         if model_transfer.stop_requested(job):
             raise InterruptedError('Model download stopped.')
@@ -45,6 +45,17 @@ def run(verify_only=False, keys=None, job=None):
                 (APP/'model-links.json').write_text(json.dumps(links,indent=2))
             print('SHA256 verified.',flush=True)
             continue
+        if item.get('optional') and not verify_only and not path.exists():
+            archived = MODELS/'removed'/item['path']
+            if verified(archived,item):
+                path.parent.mkdir(parents=True,exist_ok=True)
+                archived.rename(path)
+                if linked != path:
+                    links=model_links()
+                    links.pop(item['key'],None)
+                    (APP/'model-links.json').write_text(json.dumps(links,indent=2))
+                print('Restored verified adapter.',flush=True)
+                continue
         if verify_only: raise RuntimeError('Missing or invalid: '+str(path))
         path.parent.mkdir(parents=True,exist_ok=True)
         if path.exists(): path.rename(path.with_name(path.name+f'.unverified-{time.time_ns()}'))
@@ -89,7 +100,7 @@ def link_existing(folder):
     if root.is_file():
         candidates.append(root)
     for base,dirs,names in (os.walk(root) if root.is_dir() else ()):
-        dirs[:]=[d for d in dirs if d not in {'.git','.venv','venv','node_modules','__pycache__'}]
+        dirs[:]=[d for d in dirs if d not in {'.git','.venv','venv','node_modules','__pycache__'} and (Path(base)/d).resolve() != (MODELS/'removed').resolve()]
         for name in names:
             p=Path(base)/name
             if p.suffix.lower()=='.safetensors' and p.is_file() and p.stat().st_size in sizes: candidates.append(p)

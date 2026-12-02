@@ -199,3 +199,9 @@ Quick version, directly below Generate Video, uses the chosen preset at half wid
 ### Drive video with audio
 
 In Generate Video, open **Drive video with audio**, add a song or dialogue recording, and set its start time in seconds. Use a saved visual RefMod, a RefPack, or a portrait to guide the subject. The selected recording drives the video and is included in the exported clip. A saved visual RefMod can be used without uploading a portrait. The automatic preset routes these jobs through its reference model.
+
+### Turbo Fusion
+
+The local Admin tab adds or removes the optional 4-step and 8-step Turbo Fusion adapters. Full is 5.22 GB per adapter and Lite r32 is 0.82 GB. Each uses the shared Ref2VA checkpoint, encoder and VAEs. Add verifies downloads or restores an archived copy. Remove moves a managed adapter into models/removed, or unlinks an externally managed file. Archiving retains its disk space. To reclaim disk space, select the permanent deletion checkbox before clicking Remove.
+
+Choose a Turbo Fusion preset under Generate Video. The native INT8 path uses the pruned ComfyUI adapter, Euler, video shift 12 and audio shift 3. Select the usual RefMods, RefPacks, endpoint frames and performance audio as needed.

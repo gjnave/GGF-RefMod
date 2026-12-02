@@ -21,7 +21,7 @@ def catalog():
              if p.resolve() not in managed}
     for name in linked_files():
         p = Path(name)
-        if p.is_file() and str(p) not in files:
+        if p.is_file() and p.resolve() not in managed and str(p) not in files:
             files[str(p)] = str(p)
     return files
 
@@ -42,7 +42,7 @@ def check_adapter(path):
 
 
 def managed_files():
-    return {path.resolve() for key in ('turbo','fast_preview','dmd','refiner','pika_fl2va','pika_ref2va')
+    return {path.resolve() for key in ('turbo','fast_preview','dmd','refiner','pika_fl2va','pika_ref2va',*cfg.FUSION_PRESETS)
             for path in (cfg.model_file(key), cfg.MODELS/cfg.FILES[key]['path'])}
 
 def link(location):

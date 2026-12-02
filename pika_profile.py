@@ -1,4 +1,5 @@
 """Shared validation and sampling policy for the two Pika H3 Flex tasks."""
+from config import reference_checkpoint
 import json
 from pathlib import Path
 
@@ -18,10 +19,15 @@ def enabled(preset):
 
 
 def model_key(preset):
-    return 'pika_base' if preset == 'pika_refs' else 'base'
+    return 'pika_base' if reference_checkpoint(preset) else 'base'
 
 
 def note(preset):
+    from config import FUSION_PRESETS
+    if preset in FUSION_PRESETS:
+        return ('Turbo Fusion uses the Ref2VA checkpoint with Euler sampling. '
+                'Add the selected Full or Lite adapter from the local Admin tab. '
+                'RefMods, RefPacks, endpoint frames and audio use the shared inputs.')
     if not enabled(preset):
         return ''
     common = (

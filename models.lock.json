@@ -140,5 +140,45 @@
     "path": "draft/clip_projections/minimax_h3_32b_pk_ridge_qwen3.5_2b.safetensors",
     "size": 41972740,
     "sha256": "3bf309ffa40ed10fd173fe066fa1db087e2477fef92211433f22b3595c77ff97"
+  },
+  {
+    "key": "fusion_4_full",
+    "repo": "lightx2v/Minimax-H3-Turbo-Fusion",
+    "revision": "660ce29d8082a504bc14bf6b7299e60441c05633",
+    "remote": "pruned/minimax_h3_ref2v_turbo_fusion_4step_v1.0_pruned_comfyui.safetensors",
+    "path": "loras/minimax_h3_ref2v_turbo_fusion_4step_v1.0_pruned_comfyui.safetensors",
+    "size": 5220193444,
+    "sha256": "86449d1d3604d6e0562bdf059b9225ca0bb07b69ca1f595e86f72647e51860cc",
+    "optional": true
+  },
+  {
+    "key": "fusion_4_lite",
+    "repo": "lightx2v/Minimax-H3-Turbo-Fusion",
+    "revision": "660ce29d8082a504bc14bf6b7299e60441c05633",
+    "remote": "pruned/minimax_h3_ref2v_turbo_fusion_4step_v1.0_lite_r32_pruned_comfyui.safetensors",
+    "path": "loras/minimax_h3_ref2v_turbo_fusion_4step_v1.0_lite_r32_pruned_comfyui.safetensors",
+    "size": 818925468,
+    "sha256": "fc088567ba9452137a3d91007b92aa2e045bfe79325f881f8da50d74a620df81",
+    "optional": true
+  },
+  {
+    "key": "fusion_8_full",
+    "repo": "lightx2v/Minimax-H3-Turbo-Fusion",
+    "revision": "660ce29d8082a504bc14bf6b7299e60441c05633",
+    "remote": "pruned/minimax_h3_ref2v_turbo_fusion_8step_v1.0_pruned_comfyui.safetensors",
+    "path": "loras/minimax_h3_ref2v_turbo_fusion_8step_v1.0_pruned_comfyui.safetensors",
+    "size": 5220193444,
+    "sha256": "8208de8caabf9f26d3b29f5897afc747a8c817ddf2c1ac43dab865d3c8ca5fb7",
+    "optional": true
+  },
+  {
+    "key": "fusion_8_lite",
+    "repo": "lightx2v/Minimax-H3-Turbo-Fusion",
+    "revision": "660ce29d8082a504bc14bf6b7299e60441c05633",
+    "remote": "pruned/minimax_h3_ref2v_turbo_fusion_8step_v1.0_lite_r32_pruned_comfyui.safetensors",
+    "path": "loras/minimax_h3_ref2v_turbo_fusion_8step_v1.0_lite_r32_pruned_comfyui.safetensors",
+    "size": 818925468,
+    "sha256": "425d1c1c105effdb04c360a235710d36e6cf0680b51d40c132d48f8ad422ef72",
+    "optional": true
   }
 ]

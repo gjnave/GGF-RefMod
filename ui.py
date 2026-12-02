@@ -73,6 +73,76 @@ MODEL_SETS = {
         ('pika_base','encoder','video_vae','audio_vae','pika_ref2va')),
 }
 
+for key, spec in cfg.FUSION_PRESETS.items():
+    MODEL_SETS[key] = (spec[0], 'Optional Ref2VA adapter with shared H3 models.',
+                       ('pika_base','encoder','video_vae','audio_vae',key))
+
+
+def installed_fusion():
+    return [key for key in cfg.FUSION_PRESETS
+            if cfg.matching_model_specs(cfg.model_file(key),cfg.FILES[key])]
+
+PRESET_GROUPS = {
+    'Auto': [('pika_auto', 'Pika Flex Auto')],
+    'Fast': [('fusion_4_lite', 'Fusion 4-step Lite'), ('fusion_4_full', 'Fusion 4-step Full'),
+             ('turbo_draft', 'Turbo Draft · pi-H3 + Plato (2 steps)'), ('fast', 'Fast Preview')],
+    'Quality': [('fusion_8_full', 'Fusion 8-step Full'), ('fusion_8_lite', 'Fusion 8-step Lite'),
+                ('turbo', 'Turbo 8-step')],
+    'Custom': [('pika', 'Pika Text / Frames'), ('pika_refs', 'Pika References'), ('custom', 'Custom Steps')],
+}
+
+def preset_choices(installed):
+    return [(label,key) for choices in PRESET_GROUPS.values() for key,label in choices
+            if key not in cfg.FUSION_PRESETS or key in installed]
+
+
+def refresh_fusion_presets(selected, previous):
+    installed = installed_fusion()
+    if installed == previous:
+        return gr.skip(), gr.skip()
+    if selected in cfg.FUSION_PRESETS and selected not in installed:
+        selected = cfg.DEFAULT_PRESET
+    return gr.update(choices=preset_choices(installed),value=selected), installed
+
+def fusion_status_text(key):
+    spec = cfg.FILES[key]
+    if cfg.matching_model_specs(cfg.model_file(key), spec):
+        return f'Installed ({spec["size"]/1e9:.2f} GB)'
+    if (cfg.MODELS/'removed'/spec['path']).is_file():
+        return 'Archived on this PC. Add model restores the adapter.'
+    return f'Available to download ({spec["size"]/1e9:.2f} GB)'
+
+def remove_fusion(key, delete_local=False):
+    if key not in cfg.FUSION_PRESETS:
+        raise ValueError('Choose a Turbo Fusion adapter.')
+    with runtime.LOCK:
+        if runtime.is_busy() or runtime.PENDING:
+            raise ValueError('Wait for queued jobs and model operations to finish.')
+        path = cfg.MODELS / cfg.FILES[key]['path']
+        archived = cfg.MODELS / 'removed' / cfg.FILES[key]['path']
+        links = cfg.model_links()
+        # Windows cannot move a weight file still mapped by the idle worker.
+        if path.exists():
+            runtime.persistent_worker.close()
+        if delete_local:
+            managed = [p for p in (path,archived) if p.exists()]
+            for candidate in managed:
+                if not candidate.resolve().is_relative_to(cfg.MODELS.resolve()):
+                    raise ValueError('This file is outside the managed models folder.')
+            for candidate in managed:
+                candidate.unlink()
+        elif key not in links and not path.exists():
+            return 'This adapter is already removed.', model_table()
+        elif path.exists():
+            archived.parent.mkdir(parents=True, exist_ok=True)
+            if archived.exists():
+                archived.rename(archived.with_name(archived.name + f'.previous-{time.time_ns()}'))
+            path.rename(archived)
+        if key in links:
+            links.pop(key)
+            runtime.write_json(cfg.APP/'model-links.json', links)
+        return f'Removed {cfg.PRESETS[key][0]}. Shared models and external files are preserved.', model_table()
+
 
 def model_table():
     by_key={row['model']:row for row in cfg.model_status()}
@@ -246,7 +316,7 @@ def generate(token,prompt,selected,strength,retention,aspect,mp,duration,seed,pr
     paths=[str(cfg.library_path(n)) for n in selected or []]
     strength=cfg.numeric(strength,0,1,'Reference strength');retention=cfg.numeric(retention,0,1,'Retention')
     profile=video_profile.settings()
-    if (pika_profile.enabled(preset) or preset==turbo_draft.PRESET) and model=='Use Settings':
+    if (pika_profile.enabled(preset) or preset==turbo_draft.PRESET or preset in cfg.FUSION_PRESETS) and model=='Use Settings':
         profile=dict(profile,active=video_profile.INT8)
     if model!='Use Settings':
         if model not in (video_profile.INT8,video_profile.HYBRID):raise ValueError('Choose a video model.')
@@ -482,6 +552,8 @@ def reuse_project(token,key):
         refpacks.pack_path(filename)
     choices=library(); adapters=video_loras.choices()
     v=project_history.reuse_values(p,choices,{path for _,path in adapters})
+    if v['preset'] in cfg.FUSION_PRESETS:
+        cfg.require_models([v['preset']])
     slots=[value for path,weight in v['slots'] for value in (gr.update(choices=adapters,value=path),weight)]
     with runtime.LOCK:
         saved=runtime.load_workspace(token)
@@ -494,7 +566,7 @@ def reuse_project(token,key):
         runtime.save_workspace(token,saved)
     gr.Info('Prompt, references and generation settings restored. Review them, then click Generate Video.')
     return (v['prompt'],reference_selection(v['selected']),v['strength'],v['retention'],v['aspect'],v['mp'],v['duration'],
-            v['seed'],v['preset'],gr.update(value=v['steps'],visible=v['preset']=='custom'),v['upscale'],v['upmp'],v['refinesteps'],
+            v['seed'],v['preset'],v['steps'],v['upscale'],v['upmp'],v['refinesteps'],
             *v['frames'],v['batch'],*slots,v['model'],pack_menu(p['req'].get('refpacks',[])),
             p['req'].get('audio') or None,p['req'].get('audio_start',0))
 
@@ -756,11 +828,13 @@ def restore(token):
     slots=c.get('loras',[('',1),('',1)])
     menus=lora_menus(slots[0][0],slots[1][0])
     preset=cfg.saved_preset(c)
+    if preset in cfg.FUSION_PRESETS and preset not in installed_fusion():
+        preset=cfg.DEFAULT_PRESET
     # Older workspaces stored the generated number, so only restore an explicit input.
     return (token,c.get('prompt',''),reference_selection(c.get('selected',[])),c.get('aspect','Portrait 9:16'),
             c.get('mp',.6),c.get('duration',5),c.get('seed_input',''),preset,c.get('upscale',False),media or None,creator.get('audio'),creator.get('name',''),
             creator.get('mode','Full Reference'),creator.get('concept','identity'),creator.get('description',''),frames.get('first_frame'),frames.get('last_frame'),
-            menus[0],slots[0][1],menus[1],slots[1][1],gr.update(value=c.get('custom_steps',20),visible=preset=='custom'),
+            menus[0],slots[0][1],menus[1],slots[1][1],c.get('custom_steps',20),
             c.get('model','Use Settings'),c.get('strength',1),frames.get('retention',1),c.get('upmp',1.2),frames.get('refine_steps',2),frames.get('batch',1),pack_menu(c.get('refpacks',[])),
             frames.get('audio') or None,frames.get('audio_start',0))
 
@@ -950,7 +1024,7 @@ def bind_lora_controls(controls, remote):
 
 def build_ui(remote=False):
     settings=cfg.read_settings();logo=base64.b64encode((cfg.APP/'assets/ggf-brain-logo.png').read_bytes()).decode()
-    missing=any(m['status']=='Missing or incomplete' for m in displayed_models())
+    missing=any(m['status']=='Missing or incomplete' for m in displayed_models() if not cfg.FILES[m['model']].get('optional'))
     insert_reference_js=(cfg.APP/'assets/prompt-shortcuts.js').read_text(encoding='utf-8')
     with gr.Blocks(title='Minimax Refmod · Get Going Fast') as ui:
         token=gr.State('');last_seen=gr.State('');browser_token=gr.Textbox(visible=False)
@@ -1049,8 +1123,12 @@ def build_ui(remote=False):
                         with gr.Row():
                             aspect=gr.Dropdown(['Portrait 9:16','Landscape 16:9','Square 1:1'],value='Portrait 9:16',filterable=False,label='Aspect ratio')
                         duration=gr.Number(value=5,label='Duration in seconds',info='Export length at 24 fps. Enter 1 for a one-second clip.')
-                        preset=gr.Radio([(v[0],k) for k,v in cfg.PRESETS.items()],value=cfg.DEFAULT_PRESET,label='Generation preset',info='Pika automatic is the default and supports image, video, audio and mixed RefMods.')
-                        pika_notice=gr.Markdown('',visible=False,elem_id='pika-note')
+                        installed=installed_fusion()
+                        fusion_inventory=gr.State(installed)
+                        with gr.HTML(html_template='<div>@children</div>',elem_id='generation-presets',
+                                     js_on_load=(cfg.APP/'assets/preset-groups.js').read_text(encoding='utf-8'),
+                                     groups={key:group for group,pairs in PRESET_GROUPS.items() for key,_ in pairs}):
+                            preset=gr.Radio(preset_choices(installed),value=cfg.DEFAULT_PRESET,label='Generation preset')
                         with gr.Accordion('Drive video with audio',open=False):
                             gr.Markdown('Use a saved visual RefMod, a RefPack, or a portrait to perform to this recording.')
                             drive_audio=gr.File(type='filepath',file_types=list(previews.AUDIO),label='Song or dialogue')
@@ -1108,7 +1186,7 @@ def build_ui(remote=False):
                     with gr.Row():
                         mp=gr.Number(value=.5,label='Working megapixels')
                         seed=gr.Textbox(value='',label='Seed',placeholder='Random',info='Leave blank for a new seed each run. Enter a number to reuse it.')
-                        steps=gr.Number(value=20,precision=0,minimum=1,label='Sampling steps',visible=False)
+                        steps=gr.Number(value=20,precision=0,minimum=1,label='Sampling steps',elem_id='generation-step-count')
                         batch=gr.Number(value=1,precision=0,minimum=1,label='Sequential videos')
                     with gr.Row():
                         strength=gr.Slider(0,1,value=1,step=.05,label='RefMod strength')
@@ -1150,6 +1228,20 @@ def build_ui(remote=False):
                 manager_delete=gr.Button('Delete selected RefMods',variant='stop',interactive=not remote)
                 manager_status=gr.Markdown('Choose RefMods, confirm, then click Delete selected RefMods.',elem_id='refmod-manager-status')
                 if remote:gr.Markdown('RefMod deletion is available on the PC interface.')
+            if not remote:
+                with gr.Tab('Admin', id='admin'):
+                    gr.Markdown('### Turbo Fusion models')
+                    fusion_choice=gr.Dropdown([(spec[0],key) for key,spec in cfg.FUSION_PRESETS.items()],
+                                              value='fusion_4_lite',label='Adapter')
+                    fusion_delete=gr.Checkbox(False,label='Permanently delete this local adapter on Remove',
+                                              info='Leave unchecked to archive it. External linked files are always kept.')
+                    fusion_availability=gr.Markdown(fusion_status_text('fusion_4_lite'))
+                    with gr.Row():
+                        fusion_add=gr.Button('Add model',variant='primary')
+                        fusion_remove=gr.Button('Remove model')
+                    gr.Markdown('Add downloads or restores the selected adapter and verifies its shared models. '
+                                'Remove archives the local adapter on this PC or disconnects an external file.')
+                    fusion_status=gr.Markdown()
             with gr.Tab('Settings',id='settings'):
                 with gr.Group(visible=not remote):
                     gr.Markdown('### Worker recovery\nIf generation waits for a previous worker after a forced shutdown, clear orphaned workers here. Workers attached to a running app and queued jobs are protected; no files are deleted.')
@@ -1210,10 +1302,6 @@ def build_ui(remote=False):
         log=gr.File(label='Job log',interactive=False)
         gr.HTML('<footer class="ggf-footer">Powered by MiniMax H3 · RefMod by Luisacaotica · Comfy inference core</footer>')
         media.change(lambda items:previews.render(items,media_view),media,media_view,trigger_mode='always_last',show_progress='minimal')
-        def change_preset(name):
-            note=turbo_draft.NOTE if name==turbo_draft.PRESET else pika_profile.note(name)
-            return gr.update(visible=name=='custom'), gr.update(value=note,visible=bool(note))
-        preset.change(change_preset,preset,[steps,pika_notice],queue=False,show_progress='hidden')
         upscale.change(lambda enabled:gr.update(visible=enabled),upscale,upscale_options,queue=False,show_progress='hidden')
         mode.change(lambda choice:[gr.update(visible=choice=='Compressed Reference') for _ in range(2)],mode,[pool,refinement],queue=False,show_progress='hidden')
         audio.change(lambda item:previews.render([item] if item else [],audio_view,True),audio,audio_view,trigger_mode='always_last',show_progress='minimal')
@@ -1286,6 +1374,12 @@ def build_ui(remote=False):
         cancel_replace.click(lambda:(gr.update(interactive=True),gr.update(visible=False),''),None,[selected,replace_panel,replace_target],queue=False)
         gr.on([selected.change,strength.change,pack_selection.change],lambda n,s,p:reference_labels(n,s,packs=p),[selected,strength,pack_selection],[labels,shortcuts],queue=False,trigger_mode='always_last')
         import_button.click(import_mod,imports,import_status,queue=False)
+        if not remote:
+            fusion_choice.change(lambda key:(fusion_status_text(key),False),fusion_choice,
+                                 [fusion_availability,fusion_delete],queue=False)
+            fusion_add.click(lambda t,k:maintenance(t,'download',k,False),[token,fusion_choice],fusion_status,queue=False)
+            fusion_remove.click(guarded(remove_fusion),[fusion_choice,fusion_delete],[fusion_status,models],queue=False).success(
+                lambda:False,None,fusion_delete,queue=False)
         model_refresh.click(model_table,None,models,queue=False)
         if not remote:
             ui.load(lambda:cfg.read_settings().get('existing_model_location',''),None,folder,queue=False)
@@ -1308,17 +1402,19 @@ def build_ui(remote=False):
         restored=ui.load(restore,browser_token,[token,prompt,selected,aspect,mp,duration,seed,preset,upscale,media,audio,name,mode,concept,description,first,last,*slots,steps,run_model,strength,retention,upmp,refinesteps,batch,pack_selection,drive_audio,drive_start],js=RESTORE_JS,queue=False)
         restored.success(stitched_result,token,stitched,queue=False)
         restored.success(lambda key:runtime.load_workspace(key).get('first_frame_job',''),token,still_job,queue=False)
-        restored.success(change_preset,preset,[steps,pika_notice],queue=False,show_progress='hidden')
         send_facefix.click(send_to_facefix,[token,pinned_key],[fix_input,tabs],queue=False,
                           js="(t,k)=>[t,document.querySelector('#clip-player video')?.dataset.key||sessionStorage.getItem('minimax-refmod-gallery:'+localStorage.getItem('minimax-refmod-workspace'))||'']")
         fix_button.click(start_facefix,[token,pinned_key,fix_input],[fix_job,fix_status,fix_output],
                          js="(t,k,f)=>[t,document.querySelector('#clip-player video')?.dataset.key||sessionStorage.getItem('minimax-refmod-gallery:'+localStorage.getItem('minimax-refmod-workspace'))||'',f]")
         timer=gr.Timer(1)
+        timer.tick(refresh_fusion_presets,[preset,fusion_inventory],[preset,fusion_inventory],
+                   queue=False,show_progress='hidden')
         timer.tick(facefix_status,[token,fix_job],[fix_status,fix_output,fix_job],queue=False,show_progress='hidden')
         timer.tick(first_frame_status,[token,still_job,still_marker],
                    [still_status,still_preview,still_use,still_marker],queue=False,show_progress='hidden')
         timer.tick(generation_progress,[token,progress_marker],[generation_bar,progress_marker],queue=False,show_progress='hidden')
         if not remote:
+            timer.tick(fusion_status_text,fusion_choice,fusion_availability,queue=False,show_progress='hidden')
             timer.tick(link_progress,[token,link_job],[link_status,link_job,active_model,models],queue=False,show_progress='hidden')
         timer.tick(poll,[token,last_seen],[activity,make,go,downloads,details,log,last_seen,models,transfer_info,reconnect_btn],queue=False)
         gallery.click(gallery_action,token,[gallery,gallery_keys],queue=False,show_progress='hidden')

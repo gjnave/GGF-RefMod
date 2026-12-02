@@ -17,3 +17,5 @@ Get Going Fast branding and the supplied about/disclaimer assets belong to their
 FaceFix includes the YuNet March 2023 face detector from OpenCV Zoo (commit 48b10fa505aeb51fbd127fc60a5c660040e823b7), used under its MIT license in assets/YuNet-LICENSE.txt. https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet
 
 RefPacks uses BExplains/ComfyUI-RefPacks (8864c326df2d238fcdcd4895e672ea21147b4f4e) and BExplains/ComfyUI-MiniMax-H3-RefPacks (a93dc6585a9928c45f206ae9029759b3fe9e7cc3). Both packages carry their MIT license in their vendor directory.
+
+LightX2V MiniMax-H3 Turbo Fusion v1.0 (optional download) combines LightX2V, Pika and Larry adapters. RefMod uses the upstream pruned ComfyUI conversions. The model card, license and notice are available at https://huggingface.co/lightx2v/Minimax-H3-Turbo-Fusion/tree/660ce29d8082a504bc14bf6b7299e60441c05633 .
